@@ -2,7 +2,7 @@
 //
 // Run: node test/target.test.ts
 import process from "node:process";
-import { parseTarget, shareString, shortAddress } from "../src/target.ts";
+import { extractAddress, parseTarget, shareString, shortAddress } from "../src/target.ts";
 
 let failures = 0;
 const check = (name: string, condition: boolean, detail?: unknown) => {
@@ -14,6 +14,8 @@ const check = (name: string, condition: boolean, detail?: unknown) => {
 };
 
 const ADDR = `tc${"A1b2C3d4E5f6G7h8I9j0".repeat(3)}`; // 62-char base64url body
+const ADDR2 =
+	"tcpGFwWCAHgWn0wEwvEbykeotk0Mb7a5CwoaczEGKVLTQ_AVabdmFrWCAZ4sHVivb_vo4DoTRFkI_UanWARMKLM8Xtb6dGfWLSDWFxWCC1o9U5ji0GXTiUOg72w_Agr9qTB_xXLxYpnjZb3jI6K2FpGQEt";
 const DEFAULT = 43117;
 
 // ------------------------------------------------------------------ plain
@@ -76,6 +78,36 @@ const DEFAULT = 43117;
 		message = error instanceof Error ? error.message : String(error);
 	}
 	check("whitespace-only input is rejected", /usage/.test(message), message);
+}
+
+// -------------------------------------------------- copied from a notification
+// The real thing, pasted out of the /tailcat serve panel: the command on one
+// line, the address wrapped across two, every line carrying a leading space.
+{
+	const pasted = [
+		"/tailcat connect",
+		" tcpGFwWCAHgWn0wEwvEbykeotk0Mb7a5CwoaczEGKVLTQ_AVabdmFrWCAZ4sHVivb_vo4DoTRFkI_UanWARMKLM8Xtb6dGfWLSDWFxWCC1o9U5ji0GXTiUOg72w_Agr9qTB_xXLxYpnjZb3jI6K",
+		" 2FpGQEt",
+	].join("\n");
+	const found = extractAddress(pasted);
+	check("wrapped notification copy is rejoined", found === ADDR2, found);
+}
+
+{
+	const whole = [
+		"Tailcat server ready. The connect command is on your clipboard.",
+		"",
+		`/tailcat connect ${ADDR2}`,
+		"",
+		"Run it on the local agent. The address is a credential.",
+	].join("\n");
+	check("address found inside the whole notification", extractAddress(whole) === ADDR2, extractAddress(whole));
+}
+
+{
+	check("bare address is found", extractAddress(`  ${ADDR2}  `) === ADDR2);
+	check("address with @port keeps the port", extractAddress(`${ADDR2}@5000`) === `${ADDR2}@5000`, extractAddress(`${ADDR2}@5000`));
+	check("text without an address yields nothing", extractAddress("nothing to see here") === undefined);
 }
 
 // ----------------------------------------------------------------- helpers

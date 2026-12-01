@@ -3,12 +3,12 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Type } from "typebox";
 import { startBridge, type BridgeHandle } from "./bridge.ts";
-import { copyToClipboardSafely } from "./clipboard.ts";
+import { copyToClipboardSafely, readClipboardText } from "./clipboard.ts";
 import { agentDir, loadConfig, type Config } from "./config.ts";
 import { makeLog, withPrefix } from "./log.ts";
 import { resolvePiLaunch } from "./pi-bin.ts";
 import { RemoteSession, type PromptProgress } from "./remote.ts";
-import { parseTarget, shareString, shortAddress, type RemoteTarget } from "./target.ts";
+import { extractAddress, parseTarget, shareString, shortAddress, type RemoteTarget } from "./target.ts";
 import type { RpcRecord } from "./rpc.ts";
 import { installTailcat, resolveTailcatBin, startTailcatServe, TAILCAT_INSTALL_HINT, type TailcatServer } from "./tailcat.ts";
 
@@ -395,8 +395,22 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 					}
 
 					case "connect": {
-						const raw = positional.shift();
-						if (!raw) throw new Error("usage: /tailcat connect <tc-addr[@port]> [--model m] [--cwd dir]");
+						let raw = positional.shift();
+						if (!raw) {
+							// A tailcat address is long enough to wrap in the notification, and a
+							// pasted multi-line block only delivers its first line to the editor.
+							// Read it from the clipboard instead of asking for a manual paste.
+							const clip = readClipboardText();
+							const found = clip ? extractAddress(clip) : undefined;
+							if (!found) {
+								throw new Error(
+									"usage: /tailcat connect <tc-addr[@port]> [--model m] [--cwd dir]\n" +
+										"Or copy the address first, then run /tailcat connect with no argument to read it from the clipboard.",
+								);
+							}
+							raw = found;
+							ctx.ui.notify("Read the address from the clipboard.", "info");
+						}
 						const parsed = parseTarget(raw, positional.shift(), cfg.bridgePort);
 						parsed.cwd = flagString(flags, "cwd");
 						setTarget(parsed);

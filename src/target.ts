@@ -39,6 +39,32 @@ export function parseTarget(raw: string, explicitPort: string | undefined, defau
 	return { address, port };
 }
 
+/**
+ * Pull a tailcat address out of text that was copied from a notification.
+ *
+ * Copying the `/tailcat serve` output drags along the command, the panel's
+ * leading padding, and often the prose around it. The address is also long
+ * enough to wrap, so the lines have to be rejoined before matching.
+ */
+export function extractAddress(text: string): string | undefined {
+	// A copied notification is several paragraphs; the address lives in the one
+	// that mentions `connect`. Going paragraph by paragraph keeps trailing prose
+	// from being glued onto the address.
+	for (const block of text.split(/\r?\n[ \t]*\r?\n/)) {
+		const flat = block.replace(/\s+/g, "");
+		let body = flat;
+		// "tailcatconnecttc..." contains a "tc" inside "tailcat", so the command
+		// has to be removed before looking for the address.
+		if (!body.startsWith("tc")) {
+			const marker = body.lastIndexOf("connect");
+			if (marker >= 0) body = body.slice(marker + "connect".length);
+		}
+		const match = /^tc[A-Za-z0-9_-]{16,}(?:@[0-9]{1,5})?/.exec(body);
+		if (match) return match[0];
+	}
+	return undefined;
+}
+
 export function shortAddress(value: string): string {
 	return value.length > 20 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
 }

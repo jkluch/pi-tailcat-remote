@@ -163,7 +163,9 @@ export class RemoteSession {
 			const message = error instanceof Error ? error.message : String(error);
 			const hint = /timed out/i.test(message)
 				? ` — is /tailcat serve still running on the sub-agent machine, and is port ${options.port} the one it printed?`
-				: "";
+				: /neither a valid tailcat address nor a DNS name/i.test(message)
+					? " — tailcat rejected the address, which usually means the copy lost its last line. Run /tailcat connect with no argument to read the full address from the clipboard."
+					: "";
 			const wrapped = new Error(
 				`could not establish a tunnel to ${options.address.slice(0, 16)}…:${options.port}: ${message}${hint}`,
 			);

@@ -100,8 +100,13 @@ Anyone who has it can run an agent on that machine. Share it only over a private
 If the bridge on the sub-agent machine could not use port 43117 it prints `address@port` instead; pass that
 whole string to `connect`.
 
-Whitespace is stripped from the address, so a copy that picked up line breaks or the
-notification's leading padding still works.
+A tailcat address is longer than a terminal line, so copying it out of the notification gives
+you a wrapped multi-line block, and the editor only accepts the first line. Don't paste it:
+copy it, then run `/tailcat connect` with no argument and it reads the address from your
+clipboard.
+
+A single-line paste still works too — whitespace is stripped from the address, so stray
+padding or line breaks are tolerated when they do make it through.
 
 Then either talk to the agent yourself:
 
