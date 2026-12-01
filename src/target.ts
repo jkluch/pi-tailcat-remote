@@ -65,6 +65,38 @@ export function extractAddress(text: string): string | undefined {
 	return undefined;
 }
 
+function isPortToken(token: string): boolean {
+	return /^[0-9]{1,5}$/.test(token) && Number(token) > 0 && Number(token) < 65536;
+}
+
+/**
+ * Fold the positional tokens of `/tailcat connect` into an address and a port.
+ *
+ * A wrapped paste arrives as several tokens, because argument splitting treats
+ * newlines like spaces. Only a number can be a port, so every non-numeric token
+ * belongs to the address. Treating one as a port instead is how the tail of a
+ * wrapped address used to disappear silently.
+ */
+export function joinAddressTokens(tokens: string[]): { raw: string; port?: string } {
+	const rest = [...tokens];
+	let raw = rest.shift() ?? "";
+	while (rest.length > 0 && !isPortToken(rest[0])) {
+		raw += rest.shift();
+	}
+	return { raw, port: rest.shift() };
+}
+
+/**
+ * Prefer `candidate` when the submitted address is only a prefix of it, which
+ * means a copy lost its tail. Addresses are random keys, so a shared prefix of
+ * this length cannot be a different machine.
+ */
+export function preferComplete(submitted: string, candidate: string | undefined): string | undefined {
+	if (!candidate) return undefined;
+	const bare = submitted.split("@")[0];
+	return candidate.length > bare.length && candidate.startsWith(bare) ? candidate : undefined;
+}
+
 export function shortAddress(value: string): string {
 	return value.length > 20 ? `${value.slice(0, 12)}…${value.slice(-6)}` : value;
 }

@@ -8,7 +8,7 @@ import { agentDir, loadConfig, type Config } from "./config.ts";
 import { makeLog, withPrefix } from "./log.ts";
 import { resolvePiLaunch } from "./pi-bin.ts";
 import { RemoteSession, type PromptProgress } from "./remote.ts";
-import { extractAddress, parseTarget, shareString, shortAddress, type RemoteTarget } from "./target.ts";
+import { extractAddress, joinAddressTokens, parseTarget, preferComplete, shareString, shortAddress, type RemoteTarget } from "./target.ts";
 import type { RpcRecord } from "./rpc.ts";
 import { installTailcat, resolveTailcatBin, startTailcatServe, TAILCAT_INSTALL_HINT, type TailcatServer } from "./tailcat.ts";
 
@@ -395,11 +395,12 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 					}
 
 					case "connect": {
-						let raw = positional.shift();
+						// A wrapped paste arrives as several tokens; rejoin them before
+						// anything treats the tail as a port number.
+						const joined = joinAddressTokens(positional);
+						let raw = joined.raw;
 						if (!raw) {
-							// A tailcat address is long enough to wrap in the notification, and a
-							// pasted multi-line block only delivers its first line to the editor.
-							// Read it from the clipboard instead of asking for a manual paste.
+							// Nothing submitted: the address is probably already on the clipboard.
 							const clip = readClipboardText();
 							const found = clip ? extractAddress(clip) : undefined;
 							if (!found) {
@@ -410,8 +411,18 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 							}
 							raw = found;
 							ctx.ui.notify("Read the address from the clipboard.", "info");
+						} else {
+							// The paste may still be short even after rejoining, for example if
+							// the block was cut off. A clipboard address that extends what was
+							// submitted is the complete one.
+							const clip = readClipboardText();
+							const rescued = preferComplete(raw, clip ? extractAddress(clip) : undefined);
+							if (rescued) {
+								raw = rescued;
+								ctx.ui.notify("The pasted address was incomplete; using the full one from the clipboard.", "warning");
+							}
 						}
-						const parsed = parseTarget(raw, positional.shift(), cfg.bridgePort);
+						const parsed = parseTarget(raw, joined.port, cfg.bridgePort);
 						parsed.cwd = flagString(flags, "cwd");
 						setTarget(parsed);
 

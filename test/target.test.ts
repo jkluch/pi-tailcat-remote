@@ -2,7 +2,7 @@
 //
 // Run: node test/target.test.ts
 import process from "node:process";
-import { extractAddress, parseTarget, shareString, shortAddress } from "../src/target.ts";
+import { extractAddress, joinAddressTokens, parseTarget, preferComplete, shareString, shortAddress } from "../src/target.ts";
 
 let failures = 0;
 const check = (name: string, condition: boolean, detail?: unknown) => {
@@ -108,6 +108,46 @@ const DEFAULT = 43117;
 	check("bare address is found", extractAddress(`  ${ADDR2}  `) === ADDR2);
 	check("address with @port keeps the port", extractAddress(`${ADDR2}@5000`) === `${ADDR2}@5000`, extractAddress(`${ADDR2}@5000`));
 	check("text without an address yields nothing", extractAddress("nothing to see here") === undefined);
+}
+
+// -------------------------------------------------- rejoining the positionals
+// `splitArgs` treats newlines like spaces, so the reported paste became
+// ["connect", "tcpGFw…jZb3jI6K", "2FpGQEt"] and the tail was read as a port.
+{
+	const truncated = ADDR2.slice(0, ADDR2.length - 7);
+	const joined = joinAddressTokens([truncated, ADDR2.slice(ADDR2.length - 7)]);
+	check("wrapped paste tokens are rejoined", joined.raw === ADDR2, joined.raw);
+	check("the tail is not mistaken for a port", joined.port === undefined, joined.port);
+
+	const withPort = joinAddressTokens([ADDR2, "5000"]);
+	check("a numeric token is still a port", withPort.port === "5000", withPort.port);
+	check("the address survives a port token", withPort.raw === ADDR2, withPort.raw);
+
+	const three = joinAddressTokens([ADDR2.slice(0, 60), ADDR2.slice(60, 120), ADDR2.slice(120)]);
+	check("three fragments are all rejoined", three.raw === ADDR2, three.raw);
+}
+
+{
+	const truncated = ADDR2.slice(0, ADDR2.length - 7);
+	// The exact block from the bug report, through the same pipeline the command
+	// layer uses: split on whitespace, drop the subcommand, then rejoin.
+	const paste = ["/tailcat connect", ` ${truncated}`, ` ${ADDR2.slice(ADDR2.length - 7)}`].join("\n");
+	const tokens = paste.trim().split(/\s+/);
+	check("the subcommand is recognised", tokens.shift() === "/tailcat" && tokens.shift() === "connect", tokens);
+	const joined = joinAddressTokens(tokens);
+	const parsed = parseTarget(joined.raw, joined.port, DEFAULT);
+	check("the reported paste parses end to end", parsed.address === ADDR2, parsed.address);
+	check("and keeps the default port", parsed.port === DEFAULT, parsed.port);
+}
+
+// ------------------------------------------ preferring the complete clipboard
+{
+	const truncated = ADDR2.slice(0, ADDR2.length - 7);
+	check("a longer clipboard address wins", preferComplete(truncated, ADDR2) === ADDR2);
+	check("an equal address is left alone", preferComplete(ADDR2, ADDR2) === undefined);
+	check("an unrelated address is ignored", preferComplete(truncated, ADDR) === undefined);
+	check("a missing clipboard address is ignored", preferComplete(truncated, undefined) === undefined);
+	check("@port on the submitted side is handled", preferComplete(`${truncated}@5000`, ADDR2) === ADDR2);
 }
 
 // ----------------------------------------------------------------- helpers
