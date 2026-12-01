@@ -1,0 +1,45 @@
+{
+  "name": "pi-tailcat-remote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Drive a Pi on another machine as a subagent over a Tailcat tunnel",
+  "license": "MIT",
+  "author": "Joe Kluch",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jkluch/pi-tailcat-remote.git"
+  },
+  "homepage": "https://github.com/jkluch/pi-tailcat-remote#readme",
+  "bugs": {
+    "url": "https://github.com/jkluch/pi-tailcat-remote/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "tailscale",
+    "tailcat",
+    "remote",
+    "subagent"
+  ],
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "scripts": {
+    "test": "node test/bridge.test.ts",
+    "test:real": "node test/real-pi.test.ts",
+    "test:install": "node test/install.test.ts",
+    "test:tunnel": "node test/tunnel.test.ts",
+    "test:e2e": "node test/e2e.test.ts",
+    "test:scope": "node test/session-scope.test.ts",
+    "test:watchdog": "node test/watchdog.test.ts",
+    "test:log": "node test/log.test.ts",
+    "test:all": "node test/bridge.test.ts && node test/real-pi.test.ts && node test/tunnel.test.ts && node test/e2e.test.ts && node test/session-scope.test.ts && node test/watchdog.test.ts && node test/log.test.ts && node test/target.test.ts",
+    "test:target": "node test/target.test.ts"
+  }
+}

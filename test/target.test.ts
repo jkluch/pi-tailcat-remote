@@ -1,0 +1,89 @@
+// Target parsing, including the mangled paste a wrapped notification produces.
+//
+// Run: node test/target.test.ts
+import process from "node:process";
+import { parseTarget, shareString, shortAddress } from "../src/target.ts";
+
+let failures = 0;
+const check = (name: string, condition: boolean, detail?: unknown) => {
+	if (condition) console.log(`  ok   ${name}`);
+	else {
+		failures++;
+		console.log(`  FAIL ${name}${detail === undefined ? "" : ` :: ${JSON.stringify(detail)}`}`);
+	}
+};
+
+const ADDR = `tc${"A1b2C3d4E5f6G7h8I9j0".repeat(3)}`; // 62-char base64url body
+const DEFAULT = 43117;
+
+// ------------------------------------------------------------------ plain
+{
+	const parsed = parseTarget(ADDR, undefined, DEFAULT);
+	check("plain address keeps the default port", parsed.port === DEFAULT, parsed.port);
+	check("plain address is untouched", parsed.address === ADDR, parsed.address);
+}
+
+// -------------------------------------------------------------- addr@port
+{
+	const parsed = parseTarget(`${ADDR}@5000`, undefined, DEFAULT);
+	check("@port is extracted", parsed.port === 5000, parsed.port);
+	check("@port is stripped from the address", parsed.address === ADDR, parsed.address);
+}
+
+{
+	const parsed = parseTarget(ADDR, "6000", DEFAULT);
+	check("explicit port argument wins", parsed.port === 6000, parsed.port);
+}
+
+// -------------------------------------------------- mangled copy from a panel
+// This is what the user actually gets when the command wraps: newlines plus the
+// notification's leading padding, spread through the address.
+{
+	const wrapped = [`   ${ADDR.slice(0, 30)}`, `      ${ADDR.slice(30, 50)}`, `  ${ADDR.slice(50)}`].join("\n");
+	const parsed = parseTarget(wrapped, undefined, DEFAULT);
+	check("wrapped paste is rejoined", parsed.address === ADDR, parsed.address);
+	check("wrapped paste keeps the default port", parsed.port === DEFAULT, parsed.port);
+}
+
+{
+	const wrappedPort = `  ${ADDR.slice(0, 40)}\n   ${ADDR.slice(40)}@5000  `;
+	const parsed = parseTarget(wrappedPort, undefined, DEFAULT);
+	check("wrapped paste with @port still parses the port", parsed.port === 5000, parsed.port);
+	check("wrapped paste with @port still parses the address", parsed.address === ADDR, parsed.address);
+}
+
+{
+	const tabs = `${ADDR.slice(0, 20)}\t\t${ADDR.slice(20)}`;
+	check("tabs are stripped", parseTarget(tabs, undefined, DEFAULT).address === ADDR);
+}
+
+// ---------------------------------------------------------------- rejection
+{
+	let message = "";
+	try {
+		parseTarget(ADDR.slice(0, 10), undefined, DEFAULT);
+	} catch (error) {
+		message = error instanceof Error ? error.message : String(error);
+	}
+	check("a truncated address is rejected", /complete tailcat address/.test(message), message);
+}
+
+{
+	let message = "";
+	try {
+		parseTarget("   ", undefined, DEFAULT);
+	} catch (error) {
+		message = error instanceof Error ? error.message : String(error);
+	}
+	check("whitespace-only input is rejected", /usage/.test(message), message);
+}
+
+// ----------------------------------------------------------------- helpers
+{
+	check("shareString omits the default port", shareString(DEFAULT, ADDR) === ADDR);
+	check("shareString appends a non-default port", shareString(5000, ADDR) === `${ADDR}@5000`);
+	check("shortAddress truncates long addresses", shortAddress(ADDR).length < ADDR.length);
+}
+
+console.log(`\n${failures === 0 ? "PASS" : `FAIL (${failures})`}`);
+process.exit(failures === 0 ? 0 : 1);
