@@ -7,14 +7,15 @@ export interface RemoteTarget {
 }
 
 /**
- * Parse `addr`, `addr@port`, or an explicit port.
+ * Parse `addr` or `addr@port`. The port is always part of the address; there is
+ * no separate port argument.
  *
  * Whitespace is stripped before parsing. A tailcat address is long enough to
  * wrap across lines in a Pi notification, and copying it out of a terminal
  * drags along the newlines and the panel's leading padding. None of that is
  * part of the address, so a mangled paste is normalised rather than rejected.
  */
-export function parseTarget(raw: string, explicitPort: string | undefined, defaultPort: number): RemoteTarget {
+export function parseTarget(raw: string, defaultPort: number): RemoteTarget {
 	let address = raw.replace(/\s+/g, "");
 	let port = defaultPort;
 
@@ -25,11 +26,6 @@ export function parseTarget(raw: string, explicitPort: string | undefined, defau
 			port = candidate;
 			address = address.slice(0, at);
 		}
-	}
-
-	if (explicitPort) {
-		const candidate = Number(explicitPort);
-		if (Number.isInteger(candidate) && candidate > 0 && candidate < 65536) port = candidate;
 	}
 
 	if (!address) throw new Error("usage: /tailcat connect <tc-addr[@port]>");
@@ -70,20 +66,22 @@ function isPortToken(token: string): boolean {
 }
 
 /**
- * Fold the positional tokens of `/tailcat connect` into an address and a port.
+ * Fold the positional tokens of `/tailcat connect` back into one address.
  *
  * A wrapped paste arrives as several tokens, because argument splitting treats
- * newlines like spaces. Only a number can be a port, so every non-numeric token
- * belongs to the address. Treating one as a port instead is how the tail of a
- * wrapped address used to disappear silently.
+ * newlines like spaces. Every token is part of the address: the port lives in
+ * the address itself as `addr@port`, so a trailing number is not a port and
+ * must not be swallowed as one.
  */
-export function joinAddressTokens(tokens: string[]): { raw: string; port?: string } {
+export function joinAddressTokens(tokens: string[]): string {
 	const rest = [...tokens];
-	let raw = rest.shift() ?? "";
-	while (rest.length > 0 && !isPortToken(rest[0])) {
-		raw += rest.shift();
+	if (rest.length > 1 && isPortToken(rest[rest.length - 1])) {
+		throw new Error(
+			"a port belongs in the address: use <addr>@<port>. " +
+				"If this was a wrapped paste, run /tailcat connect with no argument to read the full address from the clipboard.",
+		);
 	}
-	return { raw, port: rest.shift() };
+	return rest.join("");
 }
 
 /**

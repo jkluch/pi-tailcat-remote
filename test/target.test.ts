@@ -20,21 +20,21 @@ const DEFAULT = 43117;
 
 // ------------------------------------------------------------------ plain
 {
-	const parsed = parseTarget(ADDR, undefined, DEFAULT);
+	const parsed = parseTarget(ADDR, DEFAULT);
 	check("plain address keeps the default port", parsed.port === DEFAULT, parsed.port);
 	check("plain address is untouched", parsed.address === ADDR, parsed.address);
 }
 
 // -------------------------------------------------------------- addr@port
 {
-	const parsed = parseTarget(`${ADDR}@5000`, undefined, DEFAULT);
+	const parsed = parseTarget(`${ADDR}@5000`, DEFAULT);
 	check("@port is extracted", parsed.port === 5000, parsed.port);
 	check("@port is stripped from the address", parsed.address === ADDR, parsed.address);
 }
 
 {
-	const parsed = parseTarget(ADDR, "6000", DEFAULT);
-	check("explicit port argument wins", parsed.port === 6000, parsed.port);
+	const parsed = parseTarget(`${ADDR}@6000`, DEFAULT);
+	check("@port wins over the default", parsed.port === 6000, parsed.port);
 }
 
 // -------------------------------------------------- mangled copy from a panel
@@ -42,28 +42,28 @@ const DEFAULT = 43117;
 // notification's leading padding, spread through the address.
 {
 	const wrapped = [`   ${ADDR.slice(0, 30)}`, `      ${ADDR.slice(30, 50)}`, `  ${ADDR.slice(50)}`].join("\n");
-	const parsed = parseTarget(wrapped, undefined, DEFAULT);
+	const parsed = parseTarget(wrapped, DEFAULT);
 	check("wrapped paste is rejoined", parsed.address === ADDR, parsed.address);
 	check("wrapped paste keeps the default port", parsed.port === DEFAULT, parsed.port);
 }
 
 {
 	const wrappedPort = `  ${ADDR.slice(0, 40)}\n   ${ADDR.slice(40)}@5000  `;
-	const parsed = parseTarget(wrappedPort, undefined, DEFAULT);
+	const parsed = parseTarget(wrappedPort, DEFAULT);
 	check("wrapped paste with @port still parses the port", parsed.port === 5000, parsed.port);
 	check("wrapped paste with @port still parses the address", parsed.address === ADDR, parsed.address);
 }
 
 {
 	const tabs = `${ADDR.slice(0, 20)}\t\t${ADDR.slice(20)}`;
-	check("tabs are stripped", parseTarget(tabs, undefined, DEFAULT).address === ADDR);
+	check("tabs are stripped", parseTarget(tabs, DEFAULT).address === ADDR);
 }
 
 // ---------------------------------------------------------------- rejection
 {
 	let message = "";
 	try {
-		parseTarget(ADDR.slice(0, 10), undefined, DEFAULT);
+		parseTarget(ADDR.slice(0, 10), DEFAULT);
 	} catch (error) {
 		message = error instanceof Error ? error.message : String(error);
 	}
@@ -73,7 +73,7 @@ const DEFAULT = 43117;
 {
 	let message = "";
 	try {
-		parseTarget("   ", undefined, DEFAULT);
+		parseTarget("   ", DEFAULT);
 	} catch (error) {
 		message = error instanceof Error ? error.message : String(error);
 	}
@@ -112,19 +112,27 @@ const DEFAULT = 43117;
 
 // -------------------------------------------------- rejoining the positionals
 // `splitArgs` treats newlines like spaces, so the reported paste became
-// ["connect", "tcpGFw…jZb3jI6K", "2FpGQEt"] and the tail was read as a port.
+// ["connect", "tcpGFw…jZb3jI6K", "2FpGQEt"]. The tail used to be read as a port.
 {
 	const truncated = ADDR2.slice(0, ADDR2.length - 7);
 	const joined = joinAddressTokens([truncated, ADDR2.slice(ADDR2.length - 7)]);
-	check("wrapped paste tokens are rejoined", joined.raw === ADDR2, joined.raw);
-	check("the tail is not mistaken for a port", joined.port === undefined, joined.port);
-
-	const withPort = joinAddressTokens([ADDR2, "5000"]);
-	check("a numeric token is still a port", withPort.port === "5000", withPort.port);
-	check("the address survives a port token", withPort.raw === ADDR2, withPort.raw);
+	check("wrapped paste tokens are rejoined", joined === ADDR2, joined);
 
 	const three = joinAddressTokens([ADDR2.slice(0, 60), ADDR2.slice(60, 120), ADDR2.slice(120)]);
-	check("three fragments are all rejoined", three.raw === ADDR2, three.raw);
+	check("three fragments are all rejoined", three === ADDR2, three);
+
+	check("a single token is untouched", joinAddressTokens([ADDR2]) === ADDR2);
+}
+
+{
+	// The port belongs in the address: `<addr>@<port>`, never a second argument.
+	let message = "";
+	try {
+		joinAddressTokens([ADDR2, "5000"]);
+	} catch (error) {
+		message = error instanceof Error ? error.message : String(error);
+	}
+	check("a separate port argument is rejected", /belongs in the address/.test(message), message);
 }
 
 {
@@ -135,7 +143,7 @@ const DEFAULT = 43117;
 	const tokens = paste.trim().split(/\s+/);
 	check("the subcommand is recognised", tokens.shift() === "/tailcat" && tokens.shift() === "connect", tokens);
 	const joined = joinAddressTokens(tokens);
-	const parsed = parseTarget(joined.raw, joined.port, DEFAULT);
+	const parsed = parseTarget(joined, DEFAULT);
 	check("the reported paste parses end to end", parsed.address === ADDR2, parsed.address);
 	check("and keeps the default port", parsed.port === DEFAULT, parsed.port);
 }

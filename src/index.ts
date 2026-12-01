@@ -144,7 +144,7 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 		const env = process.env.PI_TAILCAT_REMOTE_ADDR;
 		if (!env) return undefined;
 		try {
-			target = parseTarget(env, undefined, cfg.bridgePort);
+			target = parseTarget(env, cfg.bridgePort);
 			return target;
 		} catch (error) {
 			log(`ignoring PI_TAILCAT_REMOTE_ADDR: ${String(error)}`);
@@ -397,8 +397,7 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 					case "connect": {
 						// A wrapped paste arrives as several tokens; rejoin them before
 						// anything treats the tail as a port number.
-						const joined = joinAddressTokens(positional);
-						let raw = joined.raw;
+						let raw = joinAddressTokens(positional);
 						if (!raw) {
 							// Nothing submitted: the address is probably already on the clipboard.
 							const clip = readClipboardText();
@@ -422,7 +421,7 @@ export default function tailcatRemote(pi: ExtensionAPI) {
 								ctx.ui.notify("The pasted address was incomplete; using the full one from the clipboard.", "warning");
 							}
 						}
-						const parsed = parseTarget(raw, joined.port, cfg.bridgePort);
+						const parsed = parseTarget(raw, cfg.bridgePort);
 						parsed.cwd = flagString(flags, "cwd");
 						setTarget(parsed);
 
